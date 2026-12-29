@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+
+# The compiled API server
+server/bin/
+
+# Your data
+server/data/
