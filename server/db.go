@@ -2,13 +2,13 @@ package main
 
 import (
 	"database/sql"
-	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
+	"github.com/tursodatabase/libsql-client-go/libsql"
+	_ "modernc.org/sqlite"
 )
 
 const schema = `
@@ -37,8 +37,7 @@ func openDatabase(path string) (*sql.DB, error) {
 		return nil, err
 	}
 
-	// SQLite ignores foreign keys unless asked. We need them so that
-	// deleting a repository also deletes its branches.
+	// SQLite ignores foreign keys (REFERENCES) unless asked.
 	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
@@ -46,7 +45,20 @@ func openDatabase(path string) (*sql.DB, error) {
 
 	// One connection is plenty for one person and avoids "database is locked".
 	db.SetMaxOpenConns(1)
+	return prepareTables(db)
+}
 
+// openOnlineDatabase connects to a Turso database, used when the app is on Vercel.
+func openOnlineDatabase(url, token string) (*sql.DB, error) {
+	connector, err := libsql.NewConnector(url, libsql.WithAuthToken(token))
+	if err != nil {
+		return nil, err
+	}
+	return prepareTables(sql.OpenDB(connector))
+}
+
+// prepareTables creates or updates the tables. It closes db if that fails.
+func prepareTables(db *sql.DB) (*sql.DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
@@ -75,13 +87,7 @@ func now() string {
 }
 
 // isDuplicate reports whether an error means "this name is already used".
+// SQLite and Turso use different error types, but the same words.
 func isDuplicate(err error) bool {
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
-}
-
-// isMissingRepository reports whether an error means "that repository does not exist".
-func isMissingRepository(err error) bool {
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }

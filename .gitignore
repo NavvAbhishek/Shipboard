@@ -6,3 +6,7 @@ server/bin/
 
 # Your data
 server/data/
+
+# Vercel settings and secrets
+.vercel/
+.env*

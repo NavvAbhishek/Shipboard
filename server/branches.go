@@ -63,6 +63,10 @@ func (a *app) createBranch(c *gin.Context) {
 		return
 	}
 
+	if !a.checkRepository(c, b.RepositoryID) {
+		return
+	}
+
 	time := now()
 	saved, err := scanBranch(a.db.QueryRow(
 		`INSERT INTO branches (repository_id, name, type, stage, notes, created_at, updated_at)
@@ -96,6 +100,10 @@ func (a *app) updateBranch(c *gin.Context) {
 	}
 	if message := cleanBranch(&b); message != "" {
 		fail(c, http.StatusBadRequest, message)
+		return
+	}
+
+	if !a.checkRepository(c, b.RepositoryID) {
 		return
 	}
 
@@ -147,6 +155,10 @@ func (a *app) bulkCreateBranches(c *gin.Context) {
 	}
 	if len(input.Branches) == 0 {
 		fail(c, http.StatusBadRequest, "Add at least one branch name.")
+		return
+	}
+
+	if !a.checkRepository(c, input.RepositoryID) {
 		return
 	}
 
@@ -215,8 +227,6 @@ func failBranchWrite(c *gin.Context, err error, name string) {
 		fail(c, http.StatusNotFound, "That branch no longer exists.")
 	case isDuplicate(err):
 		fail(c, http.StatusConflict, "This repository already has a branch named "+name+".")
-	case isMissingRepository(err):
-		fail(c, http.StatusBadRequest, "That repository no longer exists.")
 	default:
 		failUnexpected(c, err)
 	}

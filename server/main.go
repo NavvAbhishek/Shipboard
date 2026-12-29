@@ -2,29 +2,44 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"log"
 	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-// Only this Mac can reach the server, because it listens on 127.0.0.1.
-const address = "127.0.0.1:8080"
-
 func main() {
-	// Set BRANCH_TRACKER_DB to use a different database file (handy for testing).
-	dbPath := os.Getenv("BRANCH_TRACKER_DB")
-	if dbPath == "" {
-		dbPath = "data/branch-tracker.db"
+	// On this Mac: only this Mac can reach the server, and data is in a file.
+	address := "127.0.0.1:8080"
+	open := func() (*sql.DB, error) {
+		// Set BRANCH_TRACKER_DB to use a different file (handy for testing).
+		path := os.Getenv("BRANCH_TRACKER_DB")
+		if path == "" {
+			path = "data/branch-tracker.db"
+		}
+		return openDatabase(path)
 	}
 
-	db, err := openDatabase(dbPath)
+	// On Vercel, which sets PORT: data is in an online Turso database.
+	if port := os.Getenv("PORT"); port != "" {
+		address = ":" + port
+		open = func() (*sql.DB, error) {
+			url, token := os.Getenv("TURSO_DATABASE_URL"), os.Getenv("TURSO_AUTH_TOKEN")
+			if url == "" || token == "" {
+				return nil, errors.New("set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN")
+			}
+			return openOnlineDatabase(url, token)
+		}
+	}
+
+	db, err := open()
 	if err != nil {
 		log.Fatalf("could not open the database: %v", err)
 	}
 	defer db.Close()
 
-	log.Printf("API running on http://%s, database file: %s", address, dbPath)
+	log.Printf("API running on %s", address)
 	if err := newRouter(db).Run(address); err != nil {
 		log.Fatalf("could not start the server: %v", err)
 	}

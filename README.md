@@ -1,7 +1,8 @@
-# Branch Tracker
+# Shipboard
 
 A small local web app for tracking Bitbucket branches across repositories by
-hand. It runs only on this Mac and does not connect to Bitbucket.
+hand. It does not connect to Bitbucket. It runs on your Mac, and can also be
+released on Vercel.
 
 ## Run it
 
@@ -52,6 +53,41 @@ the same name.
 
 The file is listed in `.gitignore`, so git will not back it up for you.
 
+## Release it on Vercel
+
+On Vercel the data is in an online [Turso](https://turso.tech) database, because
+Vercel does not keep files. The app has no login, so **do step 2 before step 4**:
+it stops strangers from opening the site.
+
+1. **Create the project.** Push this code to GitHub. In Vercel choose
+   **Add New > Project**, import the repository and deploy. If it asks for a
+   Framework Preset, choose **Services**. The page opens but says it can't reach
+   the API, which is expected for now.
+2. **Lock the site.** In the project's settings open **Deployment Protection**,
+   turn on **Vercel Authentication**, choose **All Deployments** and save. Open
+   the site in a private window: it must ask you to log in to Vercel.
+3. **Create the database** with a copy of your data. Run these from this folder:
+
+   ```bash
+   brew install tursodatabase/tap/turso
+   turso auth signup
+   npm run export
+   turso db create shipboard --from-file server/data/upload.db
+   turso db show shipboard --url
+   turso db tokens create shipboard
+   ```
+
+4. **Connect them.** In the project's settings open **Environment Variables** and
+   add these two for Production, then redeploy:
+
+   - `TURSO_DATABASE_URL`: the address from `turso db show`
+   - `TURSO_AUTH_TOKEN`: the token from `turso db tokens create`
+
+The token is a password for your data. Never put it in the code or on GitHub.
+
+After this there are two separate copies of your data: the file on your Mac and
+the online database. Changes in one do not appear in the other.
+
 ## Stages
 
 | Stage      | Meaning                         |
@@ -63,7 +99,7 @@ The file is listed in `.gitignore`, so git will not back it up for you.
 
 - `server/`: the API, written in Go with Gin and SQLite
   - `main.go`: starts the server and lists every API address
-  - `db.go`: opens the database and creates the tables
+  - `db.go`: opens the local file or the online database, and creates the tables
   - `repositories.go`, `branches.go`: what each API address does
   - `api_test.go`: the API tests
 - `web/src/`: the page, written in React and TypeScript
@@ -72,6 +108,8 @@ The file is listed in `.gitignore`, so git will not back it up for you.
   - `components/`: the cards, filters, table and dialogs
   - `components/ui/`: ready-made parts from shadcn/ui
   - `lib/`: API calls, data loading and small helpers
+
+- `vercel.json`: tells Vercel how to run both parts
 
 ## Run the tests
 

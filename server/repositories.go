@@ -88,14 +88,25 @@ func (a *app) updateRepository(c *gin.Context) {
 	c.JSON(http.StatusOK, r)
 }
 
-// deleteRepository also deletes the repository's branches (ON DELETE CASCADE in db.go).
+// deleteRepository also deletes the repository's branches, both or neither.
 func (a *app) deleteRepository(c *gin.Context) {
 	id, ok := readID(c)
 	if !ok {
 		return
 	}
 
-	result, err := a.db.Exec(`DELETE FROM repositories WHERE id = ?`, id)
+	tx, err := a.db.Begin()
+	if err != nil {
+		failUnexpected(c, err)
+		return
+	}
+	defer tx.Rollback() // Does nothing once Commit has succeeded.
+
+	if _, err := tx.Exec(`DELETE FROM branches WHERE repository_id = ?`, id); err != nil {
+		failUnexpected(c, err)
+		return
+	}
+	result, err := tx.Exec(`DELETE FROM repositories WHERE id = ?`, id)
 	if err != nil {
 		failUnexpected(c, err)
 		return
@@ -104,7 +115,27 @@ func (a *app) deleteRepository(c *gin.Context) {
 		fail(c, http.StatusNotFound, "That repository no longer exists.")
 		return
 	}
+	if err := tx.Commit(); err != nil {
+		failUnexpected(c, err)
+		return
+	}
 	c.Status(http.StatusNoContent)
+}
+
+// checkRepository makes sure a repository exists before a branch is saved in it.
+// It returns false if it already sent an error.
+func (a *app) checkRepository(c *gin.Context, id int64) bool {
+	var found int
+	err := a.db.QueryRow(`SELECT COUNT(*) FROM repositories WHERE id = ?`, id).Scan(&found)
+	if err != nil {
+		failUnexpected(c, err)
+		return false
+	}
+	if found == 0 {
+		fail(c, http.StatusBadRequest, "That repository no longer exists.")
+		return false
+	}
+	return true
 }
 
 func readRepository(c *gin.Context) (repositoryInput, bool) {

@@ -26,7 +26,7 @@ async function request<T>(
   const data = await response?.json().catch(() => null)
   if (!response || !data) {
     throw new Error(
-      "Can't reach the API server. Check that npm run dev is still running."
+      "Can't reach the API server. Refresh the page. On your Mac, also check that npm run dev is still running."
     )
   }
   if (!response.ok) throw new Error(data.error)

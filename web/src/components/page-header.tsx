@@ -19,9 +19,7 @@ type Props = ThemeProps & {
 export function PageHeader({ page, theme, toggleTheme, children }: Props) {
   return (
     <header className="flex flex-wrap items-center gap-2">
-      <h1 className="mr-2 text-xl font-semibold tracking-tight">
-        Branch Tracker
-      </h1>
+      <h1 className="mr-2 text-xl font-semibold tracking-tight">Shipboard</h1>
       <nav aria-label="Pages" className="mr-auto flex gap-1">
         {PAGES.map(({ value, label }) => (
           <Button

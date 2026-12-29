@@ -130,7 +130,7 @@ export function BranchesPage(themeProps: ThemeProps) {
       {dialog?.kind === "delete-branch" && (
         <DeleteDialog
           title="Delete this branch?"
-          description={`${dialog.branch.name} will be removed from Branch Tracker. The branch in Bitbucket is not affected.`}
+          description={`${dialog.branch.name} will be removed from Shipboard. The branch in Bitbucket is not affected.`}
           buttonLabel="Delete branch"
           successMessage={`Deleted ${dialog.branch.name}`}
           deleteItem={() => api.deleteBranch(dialog.branch.id)}
