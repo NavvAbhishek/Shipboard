@@ -7,7 +7,7 @@
     "dev:api": "npm run build:api && cd server && exec ./bin/branch-tracker",
     "dev:web": "npm --prefix web run dev",
     "build:api": "cd server && go build -o bin/branch-tracker .",
-    "export": "sqlite3 server/data/branch-tracker.db '.backup server/data/upload.db' && sqlite3 server/data/upload.db 'PRAGMA journal_mode=WAL;'",
+    "export": "sqlite3 server/data/branch-tracker.db .dump > server/data/upload.sql",
     "test": "cd server && go test ./..."
   },
   "devDependencies": {

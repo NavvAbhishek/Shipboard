@@ -69,13 +69,19 @@ it stops strangers from opening the site.
 3. **Create the database** with a copy of your data. Run these from this folder:
 
    ```bash
+   brew tap libsql/sqld
+   brew trust --formula libsql/sqld/sqld
    brew install tursodatabase/tap/turso
    turso auth signup
    npm run export
-   turso db create shipboard --from-file server/data/upload.db
+   turso db create shipboard
+   turso db shell shipboard < server/data/upload.sql
+   turso db shell shipboard "SELECT COUNT(*) FROM branches"
    turso db show shipboard --url
    turso db tokens create shipboard
    ```
+
+   The `SELECT` line must show how many branches you have, not 0.
 
 4. **Connect them.** In the project's settings open **Environment Variables** and
    add these two for Production, then redeploy:
