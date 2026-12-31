@@ -14,7 +14,13 @@ import {
 } from "@/components/ui/table"
 import { isDateLimited } from "@/lib/date-filter"
 import { matchesFilters, type Filters } from "@/lib/filters"
-import { countOf, fullDate, repositoryLabel, timeAgo } from "@/lib/format"
+import {
+  countOf,
+  formatDay,
+  fullDate,
+  repositoryLabel,
+  timeAgo,
+} from "@/lib/format"
 import type { Branch, Repository } from "@/lib/types"
 
 type Props = {
@@ -34,7 +40,6 @@ export function BranchTable({
 }: Props) {
   const isNarrowed =
     filters.search.trim() !== "" ||
-    filters.type !== "all" ||
     filters.stage !== "all" ||
     isDateLimited(filters.date)
 
@@ -74,8 +79,8 @@ export function BranchTable({
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[32%] pl-4">Branch</TableHead>
-            <TableHead className="w-20">Type</TableHead>
             <TableHead className="w-44 pl-10">Stage</TableHead>
+            <TableHead className="w-32">Date</TableHead>
             <TableHead>Notes</TableHead>
             <TableHead className="w-32">Last updated</TableHead>
             <TableHead className="w-24 pr-4 text-right">Actions</TableHead>
@@ -162,10 +167,10 @@ export function BranchTable({
                 <TableCell className="pl-4 font-mono text-[0.8rem] break-all whitespace-normal">
                   {branch.name}
                 </TableCell>
-                <TableCell className="capitalize">{branch.type}</TableCell>
                 <TableCell>
                   <StageControl branch={branch} />
                 </TableCell>
+                <TableCell>{branch.date && formatDay(branch.date)}</TableCell>
                 <TableCell className="whitespace-normal text-muted-foreground">
                   <span
                     className="line-clamp-2 wrap-break-word"

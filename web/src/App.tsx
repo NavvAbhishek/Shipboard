@@ -17,7 +17,7 @@ export default function App() {
           <BranchesPage {...themeProps} />
         )}
       </div>
-      <Toaster theme={themeProps.theme} />
+      <Toaster theme={themeProps.theme} position="top-center" duration={3000} />
     </>
   )
 }

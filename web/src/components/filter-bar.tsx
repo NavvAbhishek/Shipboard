@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NO_FILTERS, type Filters } from "@/lib/filters"
 import { repositoryLabel } from "@/lib/format"
-import { STAGES, TYPES, type Repository } from "@/lib/types"
+import { STAGES, type Repository } from "@/lib/types"
 
 type Props = {
   filters: Filters
@@ -18,7 +18,6 @@ export function FilterBar({ filters, onChange, repositories }: Props) {
   const isFiltering =
     filters.search !== "" ||
     filters.repositoryId !== "all" ||
-    filters.type !== "all" ||
     filters.stage !== "all" ||
     filters.date.period !== "all"
 
@@ -49,12 +48,6 @@ export function FilterBar({ filters, onChange, repositories }: Props) {
             label: repositoryLabel(r),
           })),
         ]}
-      />
-      <OptionSelect
-        label="Filter by type"
-        value={filters.type}
-        onChange={(type) => onChange({ ...filters, type })}
-        options={[{ value: "all", label: "All types" }, ...TYPES]}
       />
       <OptionSelect
         label="Filter by stage"

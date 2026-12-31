@@ -98,7 +98,7 @@ func TestNicknames(t *testing.T) {
 	}
 }
 
-func TestOldDatabaseGetsNicknames(t *testing.T) {
+func TestOldDatabaseGetsNewColumns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	old, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -106,13 +106,19 @@ func TestOldDatabaseGetsNicknames(t *testing.T) {
 	}
 	_, err = old.Exec(`
 		CREATE TABLE repositories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
-		INSERT INTO repositories (name, created_at) VALUES ('kept', '2026-01-01T00:00:00.000Z');`)
+		CREATE TABLE branches (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, repository_id INTEGER NOT NULL, name TEXT NOT NULL,
+			type TEXT NOT NULL CHECK (type IN ('feature', 'bugfix')), stage TEXT NOT NULL,
+			notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (repository_id, name));
+		INSERT INTO repositories (name, created_at) VALUES ('kept', '2026-01-01T00:00:00.000Z');
+		INSERT INTO branches (repository_id, name, type, stage, notes, created_at, updated_at)
+			VALUES (1, 'bugfix/kept', 'bugfix', 'production', '12-28', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old.Close()
 
-	// Open it twice: the second time the column is already there.
+	// Open it twice: the second time the columns are already there.
 	for range 2 {
 		db, err := openDatabase(path)
 		if err != nil {
@@ -125,6 +131,13 @@ func TestOldDatabaseGetsNicknames(t *testing.T) {
 		if name != "kept" || nickname != "" {
 			t.Errorf("got name %q and nickname %q", name, nickname)
 		}
+		b, err := scanBranch(db.QueryRow(`SELECT ` + branchColumns + ` FROM branches`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.Name != "bugfix/kept" || b.Stage != "production" || b.Notes != "12-28" || b.Date != "" {
+			t.Errorf("unexpected branch: %+v", b)
+		}
 		db.Close()
 	}
 }
@@ -133,8 +146,8 @@ func TestDeletingRepositoryDeletesOnlyItsBranches(t *testing.T) {
 	call := newTestAPI(t)
 	call("POST", "/repositories", `{"name":"one"}`, 201, nil)
 	call("POST", "/repositories", `{"name":"two"}`, 201, nil)
-	call("POST", "/branches", `{"repository_id":1,"name":"feature/a","type":"feature","stage":"developing"}`, 201, nil)
-	call("POST", "/branches", `{"repository_id":2,"name":"feature/a","type":"feature","stage":"developing"}`, 201, nil)
+	call("POST", "/branches", `{"repository_id":1,"name":"feature/a","stage":"developing"}`, 201, nil)
+	call("POST", "/branches", `{"repository_id":2,"name":"feature/a","stage":"developing"}`, 201, nil)
 
 	call("DELETE", "/repositories/1", "", 204, nil)
 	var branches []branch
@@ -148,17 +161,17 @@ func TestBranches(t *testing.T) {
 	call := newTestAPI(t)
 	call("POST", "/repositories", `{"name":"one"}`, 201, nil)
 	var b branch
-	call("POST", "/branches", `{"repository_id":1,"name":"feature/a","type":"feature","stage":"developing","notes":"hello"}`, 201, &b)
-	call("POST", "/branches", `{"repository_id":1,"name":"bugfix/b","type":"bugfix","stage":"production"}`, 201, nil)
+	call("POST", "/branches", `{"repository_id":1,"name":"feature/a","stage":"developing","date":"2026-12-28","notes":"hello"}`, 201, &b)
+	call("POST", "/branches", `{"repository_id":1,"name":"bugfix/b","stage":"production"}`, 201, nil)
 
 	for body, status := range map[string]int{
-		`{"repository_id":1,"name":"feature/a","type":"feature","stage":"developing"}`:  409,
-		`{"repository_id":99,"name":"feature/x","type":"feature","stage":"developing"}`: 400,
-		`{"name":"feature/x","type":"feature","stage":"developing"}`:                    400,
-		`{"repository_id":1,"name":" ","type":"feature","stage":"developing"}`:          400,
-		`{"repository_id":1,"name":"has space","type":"feature","stage":"developing"}`:  400,
-		`{"repository_id":1,"name":"x","type":"hotfix","stage":"developing"}`:           400,
-		`{"repository_id":1,"name":"x","type":"feature","stage":"testing"}`:             400,
+		`{"repository_id":1,"name":"feature/a","stage":"developing"}`:             409,
+		`{"repository_id":99,"name":"feature/x","stage":"developing"}`:            400,
+		`{"name":"feature/x","stage":"developing"}`:                               400,
+		`{"repository_id":1,"name":" ","stage":"developing"}`:                     400,
+		`{"repository_id":1,"name":"has space","stage":"developing"}`:             400,
+		`{"repository_id":1,"name":"x","stage":"developing","date":"2026-02-30"}`: 400,
+		`{"repository_id":1,"name":"x","stage":"testing"}`:                        400,
 	} {
 		call("POST", "/branches", body, status, nil)
 	}
@@ -166,7 +179,7 @@ func TestBranches(t *testing.T) {
 	// Changing only the stage keeps everything else. An id in the body is ignored.
 	var moved branch
 	call("PATCH", "/branches/1", `{"id":2,"stage":"production"}`, 200, &moved)
-	if moved.ID != 1 || moved.Stage != "production" || moved.Name != b.Name || moved.Notes != "hello" || moved.CreatedAt != b.CreatedAt {
+	if moved.ID != 1 || moved.Stage != "production" || moved.Name != b.Name || moved.Notes != "hello" || moved.Date != "2026-12-28" || moved.CreatedAt != b.CreatedAt {
 		t.Errorf("unexpected branch after stage change: %+v", moved)
 	}
 
@@ -174,6 +187,15 @@ func TestBranches(t *testing.T) {
 	if moved.Notes != "" {
 		t.Errorf("notes were not cleared: %+v", moved)
 	}
+	call("PATCH", "/branches/1", `{"date":"2026-12-30"}`, 200, &moved)
+	if moved.Date != "2026-12-30" {
+		t.Errorf("date was not changed: %+v", moved)
+	}
+	call("PATCH", "/branches/1", `{"date":""}`, 200, &moved)
+	if moved.Date != "" {
+		t.Errorf("date was not removed: %+v", moved)
+	}
+	call("PATCH", "/branches/1", `{"date":"12-30"}`, 400, nil)
 	call("PATCH", "/branches/1", `{"stage":"nope"}`, 400, nil)
 	call("PATCH", "/branches/1", `{"stage":"development"}`, 400, nil)
 	call("PATCH", "/branches/1", `{"name":"bugfix/b"}`, 409, nil)
@@ -186,14 +208,14 @@ func TestBranches(t *testing.T) {
 func TestBulkAdd(t *testing.T) {
 	call := newTestAPI(t)
 	call("POST", "/repositories", `{"name":"one"}`, 201, nil)
-	call("POST", "/branches", `{"repository_id":1,"name":"feature/old","type":"feature","stage":"production"}`, 201, nil)
+	call("POST", "/branches", `{"repository_id":1,"name":"feature/old","stage":"production"}`, 201, nil)
 
 	var result struct{ Added, Skipped []string }
 	call("POST", "/branches/bulk", `{"repository_id":1,"stage":"developing","branches":[
-		{"name":"feature/old","type":"feature"},
-		{"name":"feature/new","type":"feature"},
-		{"name":"bugfix/new","type":"bugfix"},
-		{"name":"feature/new","type":"feature"}]}`, 200, &result)
+		{"name":"feature/old"},
+		{"name":"feature/new"},
+		{"name":"bugfix/new"},
+		{"name":"feature/new"}]}`, 200, &result)
 	if !reflect.DeepEqual(result.Added, []string{"feature/new", "bugfix/new"}) {
 		t.Errorf("added: %v", result.Added)
 	}
@@ -203,9 +225,9 @@ func TestBulkAdd(t *testing.T) {
 
 	// One invalid branch means nothing is saved.
 	call("POST", "/branches/bulk", `{"repository_id":1,"stage":"developing","branches":[
-		{"name":"feature/ok","type":"feature"},{"name":"bad","type":"nope"}]}`, 400, nil)
+		{"name":"feature/ok"},{"name":"has space"}]}`, 400, nil)
 	call("POST", "/branches/bulk", `{"repository_id":1,"stage":"developing","branches":[]}`, 400, nil)
-	call("POST", "/branches/bulk", `{"repository_id":99,"stage":"developing","branches":[{"name":"a","type":"feature"}]}`, 400, nil)
+	call("POST", "/branches/bulk", `{"repository_id":99,"stage":"developing","branches":[{"name":"a"}]}`, 400, nil)
 
 	var branches []branch
 	call("GET", "/branches", "", 200, &branches)

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { cn } from "cn"
-import { BugIcon, SearchIcon, SparklesIcon } from "lucide-react"
+import { SearchIcon } from "lucide-react"
 
 import { DateFilterSelect } from "@/components/date-filter-select"
 import { OptionSelect } from "@/components/option-select"
@@ -9,15 +9,9 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ANY_DATE, matchesDate, type DateFilter } from "@/lib/date-filter"
-import { fullDate, repositoryLabel, timeAgo } from "@/lib/format"
+import { formatDay, fullDate, repositoryLabel, timeAgo } from "@/lib/format"
 import { useTrackerData } from "@/lib/queries"
-import {
-  STAGES,
-  TYPES,
-  type Branch,
-  type Repository,
-  type Stage,
-} from "@/lib/types"
+import { STAGES, type Branch, type Repository, type Stage } from "@/lib/types"
 import type { ThemeProps } from "@/lib/use-theme"
 
 const STAGE_COLORS: Record<Stage, string> = {
@@ -192,29 +186,27 @@ type BranchCardProps = { branch: Branch; repository: Repository }
 function BranchCard({ branch, repository }: BranchCardProps) {
   return (
     <li className="flex flex-col items-start gap-2 rounded-lg border bg-card p-3 text-sm shadow-xs">
-      {/* Short notes sit beside the name; long ones wrap onto the next line. */}
+      {/* The date and short notes sit beside the name; long notes wrap below. */}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
         <p className="font-mono text-[0.8rem] break-all">{branch.name}</p>
+        {branch.date && <p>{formatDay(branch.date)}</p>}
         {branch.notes && (
           <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">
             {branch.notes}
           </p>
         )}
       </div>
-      <p
-        className="rounded-md border px-2 py-0.5 text-xs font-medium wrap-anywhere"
-        title={repository.name}
-      >
-        {repositoryLabel(repository)}
-      </p>
-      <div className="flex w-full items-center gap-1.5 text-xs text-muted-foreground">
-        {branch.type === "bugfix" ? (
-          <BugIcon aria-hidden className="size-4 text-destructive" />
-        ) : (
-          <SparklesIcon aria-hidden className="size-4 text-feature" />
-        )}
-        {TYPES.find((type) => type.value === branch.type)?.label}
-        <span className="ml-auto" title={fullDate(branch.updated_at)}>
+      <div className="flex w-full items-center justify-between gap-2 text-xs">
+        <p
+          className="rounded-md border px-2 py-0.5 font-medium wrap-anywhere"
+          title={repository.name}
+        >
+          {repositoryLabel(repository)}
+        </p>
+        <span
+          className="shrink-0 text-muted-foreground"
+          title={fullDate(branch.updated_at)}
+        >
           {timeAgo(branch.updated_at)}
         </span>
       </div>

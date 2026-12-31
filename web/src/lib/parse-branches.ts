@@ -1,9 +1,5 @@
-import type { BranchType } from "./types"
-
 export type ParsedBranch = {
   name: string
-  type: BranchType
-  hasPrefix: boolean
   status: "new" | "exists" | "repeated" | "invalid"
 }
 
@@ -25,15 +21,7 @@ export function parseBranches(
     else if (existingNames.has(name)) status = "exists"
     else if (seen.has(name)) status = "repeated"
     seen.add(name)
-
-    const isBugfix = name.toLowerCase().startsWith("bugfix/")
-    const isFeature = name.toLowerCase().startsWith("feature/")
-    result.push({
-      name,
-      type: isBugfix ? "bugfix" : "feature",
-      hasPrefix: isBugfix || isFeature,
-      status,
-    })
+    result.push({ name, status })
   }
   return result
 }

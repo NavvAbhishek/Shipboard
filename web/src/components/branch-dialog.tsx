@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { DatePicker } from "@/components/date-picker"
 import { OptionSelect } from "@/components/option-select"
 import { FormError } from "@/components/states"
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,6 @@ import { repositoryLabel } from "@/lib/format"
 import { useApiMutation } from "@/lib/queries"
 import {
   STAGES,
-  TYPES,
   type Branch,
   type BranchInput,
   type Repository,
@@ -45,8 +45,8 @@ export function BranchDialog({
       repositoryId ??
       (repositories.length === 1 ? repositories[0].id : 0),
     name: branch?.name ?? "",
-    type: branch?.type ?? "feature",
     stage: branch?.stage ?? "developing",
+    date: branch?.date ?? "",
     notes: branch?.notes ?? "",
   })
   const save = useApiMutation((input: BranchInput) =>
@@ -102,13 +102,11 @@ export function BranchDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="branch-type">Type</Label>
-              <OptionSelect
-                id="branch-type"
-                className="w-full"
-                value={form.type}
-                onChange={(type) => setForm({ ...form, type })}
-                options={TYPES}
+              <Label htmlFor="branch-date">Date (optional)</Label>
+              <DatePicker
+                id="branch-date"
+                value={form.date}
+                onChange={(date) => setForm({ ...form, date })}
               />
             </div>
             <div className="grid gap-2">

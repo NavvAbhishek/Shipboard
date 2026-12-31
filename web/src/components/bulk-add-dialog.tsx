@@ -20,9 +20,7 @@ import { parseBranches, type ParsedBranch } from "@/lib/parse-branches"
 import { useApiMutation } from "@/lib/queries"
 import {
   STAGES,
-  TYPES,
   type Branch,
-  type BranchType,
   type BulkResult,
   type Repository,
   type Stage,
@@ -46,20 +44,12 @@ export function BulkAddDialog({
   )
   const [stage, setStage] = useState<Stage>("developing")
   const [text, setText] = useState("")
-  // Types the user changed by hand, by branch name.
-  const [changedTypes, setChangedTypes] = useState<Record<string, BranchType>>(
-    {}
-  )
   const bulkAdd = useApiMutation(api.bulkAddBranches)
 
   const existingNames = new Set(
     branches.filter((b) => b.repository_id === repoId).map((b) => b.name)
   )
-  const rows = parseBranches(text, existingNames).map((row) => ({
-    ...row,
-    type: changedTypes[row.name] ?? row.type,
-    needsCheck: !row.hasPrefix && !changedTypes[row.name],
-  }))
+  const rows = parseBranches(text, existingNames)
   const newCount = rows.filter((row) => row.status === "new").length
   const hasInvalid = rows.some((row) => row.status === "invalid")
 
@@ -68,7 +58,7 @@ export function BulkAddDialog({
     bulkAdd.mutate({
       repository_id: repoId,
       stage,
-      branches: rows.map(({ name, type }) => ({ name, type })),
+      branches: rows.map(({ name }) => ({ name })),
     })
   }
 
@@ -83,8 +73,7 @@ export function BulkAddDialog({
           <DialogHeader>
             <DialogTitle>Bulk add branches</DialogTitle>
             <DialogDescription>
-              Paste branch names, one per line. The type comes from the feature/
-              or bugfix/ prefix.
+              Paste branch names, one per line.
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-4">
@@ -133,10 +122,7 @@ export function BulkAddDialog({
               {rows.map((row, index) => (
                 <li
                   key={index}
-                  className={cn(
-                    "flex items-center gap-3 py-1.5 pr-1.5 pl-3",
-                    row.status === "new" && row.needsCheck && "bg-developing/10"
-                  )}
+                  className="flex items-center gap-3 py-1.5 pr-1.5 pl-3"
                 >
                   <span
                     className={cn(
@@ -146,24 +132,7 @@ export function BulkAddDialog({
                   >
                     {row.name}
                   </span>
-                  {row.status === "new" ? (
-                    <>
-                      {row.needsCheck && (
-                        <span className="text-developing">
-                          No prefix, check type
-                        </span>
-                      )}
-                      <TypeButtons
-                        name={row.name}
-                        type={row.type}
-                        onChange={(type) =>
-                          setChangedTypes({ ...changedTypes, [row.name]: type })
-                        }
-                      />
-                    </>
-                  ) : (
-                    <RowMessage status={row.status} />
-                  )}
+                  {row.status !== "new" && <RowMessage status={row.status} />}
                 </li>
               ))}
             </ul>
@@ -205,32 +174,6 @@ function RowMessage({ status }: { status: ParsedBranch["status"] }) {
     <span className="py-1 pr-1.5 text-muted-foreground">
       {status === "exists" ? "Already added, will skip" : "Repeated, will skip"}
     </span>
-  )
-}
-
-type TypeButtonsProps = {
-  name: string
-  type: BranchType
-  onChange: (type: BranchType) => void
-}
-
-function TypeButtons({ name, type, onChange }: TypeButtonsProps) {
-  return (
-    <div role="group" aria-label={`Type of ${name}`} className="flex gap-0.5">
-      {TYPES.map((option) => (
-        <Button
-          key={option.value}
-          type="button"
-          size="sm"
-          variant={type === option.value ? "secondary" : "ghost"}
-          className={cn(type !== option.value && "text-muted-foreground")}
-          aria-pressed={type === option.value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </Button>
-      ))}
-    </div>
   )
 }
 

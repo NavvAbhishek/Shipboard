@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -13,19 +14,19 @@ type branch struct {
 	ID           int64  `json:"id"`
 	RepositoryID int64  `json:"repository_id"`
 	Name         string `json:"name"`
-	Type         string `json:"type"`
 	Stage        string `json:"stage"`
+	Date         string `json:"date"` // like 2026-01-31, or empty
 	Notes        string `json:"notes"`
 	CreatedAt    string `json:"created_at"`
 	UpdatedAt    string `json:"updated_at"`
 }
 
-const branchColumns = `id, repository_id, name, type, stage, notes, created_at, updated_at`
+const branchColumns = `id, repository_id, name, stage, date, notes, created_at, updated_at`
 
 // scanBranch works for both a single row and a list of rows.
 func scanBranch(row interface{ Scan(...any) error }) (branch, error) {
 	var b branch
-	err := row.Scan(&b.ID, &b.RepositoryID, &b.Name, &b.Type, &b.Stage, &b.Notes, &b.CreatedAt, &b.UpdatedAt)
+	err := row.Scan(&b.ID, &b.RepositoryID, &b.Name, &b.Stage, &b.Date, &b.Notes, &b.CreatedAt, &b.UpdatedAt)
 	return b, err
 }
 
@@ -67,11 +68,11 @@ func (a *app) createBranch(c *gin.Context) {
 		return
 	}
 
-	time := now()
+	createdAt := now()
 	saved, err := scanBranch(a.db.QueryRow(
-		`INSERT INTO branches (repository_id, name, type, stage, notes, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING `+branchColumns,
-		b.RepositoryID, b.Name, b.Type, b.Stage, b.Notes, time, time,
+		`INSERT INTO branches (repository_id, name, type, stage, date, notes, created_at, updated_at)
+		 VALUES (?, ?, 'feature', ?, ?, ?, ?, ?) RETURNING `+branchColumns,
+		b.RepositoryID, b.Name, b.Stage, b.Date, b.Notes, createdAt, createdAt,
 	))
 	if err != nil {
 		failBranchWrite(c, err, b.Name)
@@ -108,9 +109,9 @@ func (a *app) updateBranch(c *gin.Context) {
 	}
 
 	saved, err := scanBranch(a.db.QueryRow(
-		`UPDATE branches SET repository_id = ?, name = ?, type = ?, stage = ?, notes = ?, updated_at = ?
+		`UPDATE branches SET repository_id = ?, name = ?, stage = ?, date = ?, notes = ?, updated_at = ?
 		 WHERE id = ? RETURNING `+branchColumns,
-		b.RepositoryID, b.Name, b.Type, b.Stage, b.Notes, now(), id,
+		b.RepositoryID, b.Name, b.Stage, b.Date, b.Notes, now(), id,
 	))
 	if err != nil {
 		failBranchWrite(c, err, b.Name)
@@ -142,7 +143,6 @@ type bulkInput struct {
 	Stage        string `json:"stage"`
 	Branches     []struct {
 		Name string `json:"name"`
-		Type string `json:"type"`
 	} `json:"branches"`
 }
 
@@ -169,10 +169,10 @@ func (a *app) bulkCreateBranches(c *gin.Context) {
 	}
 	defer tx.Rollback() // Does nothing once Commit has succeeded.
 
-	time := now()
+	createdAt := now()
 	added, skipped := []string{}, []string{}
 	for _, item := range input.Branches {
-		b := branch{RepositoryID: input.RepositoryID, Name: item.Name, Type: item.Type, Stage: input.Stage}
+		b := branch{RepositoryID: input.RepositoryID, Name: item.Name, Stage: input.Stage}
 		if message := cleanBranch(&b); message != "" {
 			fail(c, http.StatusBadRequest, message)
 			return
@@ -180,8 +180,8 @@ func (a *app) bulkCreateBranches(c *gin.Context) {
 
 		result, err := tx.Exec(
 			`INSERT INTO branches (repository_id, name, type, stage, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (repository_id, name) DO NOTHING`,
-			b.RepositoryID, b.Name, b.Type, b.Stage, time, time,
+			 VALUES (?, ?, 'feature', ?, ?, ?) ON CONFLICT (repository_id, name) DO NOTHING`,
+			b.RepositoryID, b.Name, b.Stage, createdAt, createdAt,
 		)
 		if err != nil {
 			failBranchWrite(c, err, b.Name)
@@ -213,12 +213,18 @@ func cleanBranch(b *branch) string {
 		return "Enter a branch name."
 	case len(strings.Fields(b.Name)) > 1:
 		return "Branch names can't contain spaces: " + b.Name
-	case b.Type != "feature" && b.Type != "bugfix":
-		return "Type must be feature or bugfix."
 	case b.Stage != "developing" && b.Stage != "production":
 		return "Stage must be developing or production."
+	case b.Date != "" && !isDay(b.Date):
+		return "The date must look like 2026-01-31."
 	}
 	return ""
+}
+
+// isDay reports whether text is a real day, written like 2026-01-31.
+func isDay(text string) bool {
+	_, err := time.Parse("2006-01-02", text)
+	return err == nil
 }
 
 func failBranchWrite(c *gin.Context, err error, name string) {

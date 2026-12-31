@@ -1,3 +1,4 @@
+import { fromDay } from "./date-filter"
 import type { Repository } from "./types"
 
 // What we call a repository on screen: its nickname, or its name if it has none.
@@ -19,6 +20,11 @@ export function timeAgo(isoDate: string) {
   if (days > -1) return relative.format(Math.ceil(hours), "hour")
   if (days > -30) return relative.format(Math.ceil(days), "day")
   return new Date(isoDate).toLocaleDateString("en", { dateStyle: "medium" })
+}
+
+// "2026-12-28" -> "Dec 28, 2026"
+export function formatDay(day: string) {
+  return fromDay(day).toLocaleDateString("en", { dateStyle: "medium" })
 }
 
 export function fullDate(isoDate: string) {

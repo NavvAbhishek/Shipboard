@@ -11,6 +11,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// The app no longer uses branches.type. The column stays because existing
+// databases have it and require a value.
 const schema = `
 CREATE TABLE IF NOT EXISTS repositories (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS branches (
 	name          TEXT NOT NULL,
 	type          TEXT NOT NULL CHECK (type IN ('feature', 'bugfix')),
 	stage         TEXT NOT NULL CHECK (stage IN ('developing', 'production')),
+	date          TEXT NOT NULL DEFAULT '',
 	notes         TEXT NOT NULL DEFAULT '',
 	created_at    TEXT NOT NULL,
 	updated_at    TEXT NOT NULL,
@@ -63,21 +66,30 @@ func prepareTables(db *sql.DB) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if err := addNicknameColumn(db); err != nil {
+	// Databases made by older versions of the app don't have these columns yet.
+	if err := addTextColumn(db, "repositories", "nickname"); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := addTextColumn(db, "branches", "date"); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return db, nil
 }
 
-// addNicknameColumn updates database files made before nicknames existed.
-func addNicknameColumn(db *sql.DB) error {
+// addTextColumn adds an empty text column to a table that doesn't have it yet.
+func addTextColumn(db *sql.DB, table, column string) error {
 	var count int
-	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('repositories') WHERE name = 'nickname'`).Scan(&count)
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&count)
 	if err != nil || count > 0 {
 		return err
 	}
-	_, err = db.Exec(`ALTER TABLE repositories ADD COLUMN nickname TEXT NOT NULL DEFAULT ''`)
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` TEXT NOT NULL DEFAULT ''`)
+	// Vercel can start two servers at once, and the other one may have just added it.
+	if err != nil && strings.Contains(err.Error(), "duplicate column name") {
+		return nil
+	}
 	return err
 }
 

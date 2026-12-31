@@ -1,4 +1,3 @@
-export type BranchType = "feature" | "bugfix"
 export type Stage = "developing" | "production"
 
 export type Repository = {
@@ -14,8 +13,8 @@ export type Branch = {
   id: number
   repository_id: number
   name: string
-  type: BranchType
   stage: Stage
+  date: string // "2026-01-31", or "" if not set
   notes: string
   created_at: string
   updated_at: string
@@ -23,13 +22,13 @@ export type Branch = {
 
 export type BranchInput = Pick<
   Branch,
-  "repository_id" | "name" | "type" | "stage" | "notes"
+  "repository_id" | "name" | "stage" | "date" | "notes"
 >
 
 export type BulkInput = {
   repository_id: number
   stage: Stage
-  branches: { name: string; type: BranchType }[]
+  branches: { name: string }[]
 }
 
 export type BulkResult = { added: string[]; skipped: string[] }
@@ -42,9 +41,4 @@ export const STAGES: { value: Stage; label: string; meaning: string }[] = [
     label: "Production",
     meaning: "Merged into production",
   },
-]
-
-export const TYPES: { value: BranchType; label: string }[] = [
-  { value: "feature", label: "Feature" },
-  { value: "bugfix", label: "Bugfix" },
 ]
